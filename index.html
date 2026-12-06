@@ -19,7 +19,8 @@
 <header class="band">
   <div class="wrap">
     <h1><span style="white-space:nowrap">Run–Walk–Run</span> kalkulátor</h1>
-    <p>Futás és séta váltakozva: célidő, szükséges futótempó vagy arány egy adott távra. Egy korábbi futásod FIT fájljából a valós tempóidat is kiolvassa.</p>
+    <p>A Run–Walk–Run (futás–séta–futás) módszert Jeff Galloway olimpikon hosszútávfutó és edző dolgozta ki: a táv elejétől előre megadott hosszúságú futó- és sétaszakaszok váltják egymást. Nem akkor sétálsz, amikor már elfáradtál – a rendszeres rövid séták épp a fáradtság kialakulását előzik meg.</p>
+    <p class="sub">Az app kiszámolja a célidőt, a szükséges futótempót vagy arányt, és egy korábbi futásod FIT fájljából a valós tempóidat is kiolvassa. <a href="#about">A módszerről részletesen ↓</a></p>
     <div class="install" id="install">Telepítés iPhone-ra: Safari → Megosztás gomb → <b>Főképernyőhöz adás</b>.</div>
     <nav class="tabs" role="tablist">
       <button role="tab" id="tab-calc" aria-selected="true" aria-controls="calc">Kalkulátor</button>
@@ -150,6 +151,27 @@
     </label>
     <div class="err" id="fit-err" role="alert"></div>
     <div id="runs"></div>
+  </div>
+</section>
+
+<section class="band about" id="about">
+  <div class="wrap">
+    <h2>A Galloway-módszerről</h2>
+    <div class="about-cols">
+      <div>
+        <h3>Honnan ered?</h3>
+        <p>Jeff Galloway amerikai hosszútávfutó az 1972-es müncheni olimpián 10 000 méteren indult. 1974-ben, egy kezdőknek tartott futótanfolyamon kezdte tanítani a futás és a séta váltogatását, amelyből később „Run–Walk–Run” néven módszer lett. Kezdők és tapasztalt maratonisták egyaránt használják, hogy hosszabb távokat kevesebb sérüléssel és kisebb lassulással teljesítsenek.</p>
+      </div>
+      <div>
+        <h3>Miért működik?</h3>
+        <p>A rövid, rendszeres séták alatt a futáshoz használt izmok és ínak tehermentesülnek, a pulzus visszaesik, könnyebb inni és enni. A futómozgás minősége így tovább megmarad, a terhelés egyenletesebb. A lényeg az időzítés: a séta az első perctől a terv része, nem a kimerültség következménye.</p>
+      </div>
+      <div>
+        <h3>Hogyan válassz arányt?</h3>
+        <p>Minél több a séta, annál kisebb a terhelés: kezdőknek gyakori az 1:1, edzettebbeknek a 2:1–4:1, versenyen akár ritkább séta. A sétát tempósan, megállás nélkül érdemes végezni. Tömegrajtnál a felvezetés segít (az első séták átfutása lassú tempóval), menet közben – lejtőn, hátszélben – egy-egy séta átfutható.</p>
+      </div>
+    </div>
+    <p class="note">A kalkulátor elméleti értékeket ad állandó tempóval, frissítés és megállás nélkül, a célba érést pontosan szimulálva. Versenyen a pulzus, a légzés és a lábak állapota fontosabb a kiszámolt célidőnél.</p>
   </div>
 </section>
 
