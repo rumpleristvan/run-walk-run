@@ -2,9 +2,12 @@
  * Run–walk–run (Galloway) calculator.
  *
  * Units: distance in metres, durations in seconds, pace in seconds per km.
- * Model: repeating cycles of `runSec` running at `runPace` then `walkSec` walking at `walkPace`,
- * starting with running, no other stops. The finish is simulated exactly: it can fall inside
- * a run or a walk segment, so the result is not just distance × average pace.
+ * Model: a sequence of segments, starting with running, no other stops:
+ *  - optional lead-in after the start: for each number k, k consecutive walk breaks are skipped
+ *    (run (k+1)·run + k·walk seconds, then one walk), e.g. 3, 2, 1 → 11′ run, walk, 8′ run, walk, 5′ run, walk;
+ *  - then repeating cycles of `runSec` running at `runPace` and `walkSec` walking at `walkPace`;
+ *    with `skipEvery` = N, every N-th walk break is run through at `runPace`.
+ * The finish is simulated exactly: it can fall inside a run or a walk segment.
  */
 
 export interface Plan {
@@ -13,6 +16,12 @@ export interface Plan {
   walkSec: number;    // s per walk segment (0 = continuous running)
   runPace: number;    // s/km
   walkPace: number;   // s/km
+  /** Lead-in: numbers of consecutive walk breaks skipped after the start (e.g. [3, 2, 1]). */
+  leadIn?: number[];
+  /** Run pace during the lead-in (crowded start); defaults to runPace. */
+  leadInPace?: number;
+  /** Skip every N-th walk break in the main part (0/undefined = none). */
+  skipEvery?: number;
 }
 
 export interface Finish {
@@ -20,13 +29,17 @@ export interface Finish {
   avgPace: number;       // s/km
   runTime: number; walkTime: number;      // s
   runDistance: number; walkDistance: number; // m
-  fullCycles: number;    // complete run+walk cycles before the finish
+  fullCycles: number;    // complete main-part cycles before the finish
   endsIn: 'run' | 'walk';
   runShare: number;      // fraction of time spent running (0..1)
   cycleTime: number; cycleDistance: number;
-  /** Repetitions to program on the watch so the workout does not run out before the finish. */
+  leadInTime: number;    // s, planned length of the lead-in
+  skippedWalks: number;  // walk breaks run through (lead-in + main part) before the finish
+  /** Repetitions to program on the watch after the lead-in so the workout lasts until the finish. */
   watchRepeats: number;
 }
+
+export interface Step { kind: 'run' | 'walk'; sec: number; pace: number; phase: 'lead' | 'main'; skipped?: boolean }
 
 export const HALF_MARATHON = 21097.5;
 export const MARATHON = 42195;
@@ -39,39 +52,86 @@ export function validatePlan(p: Plan): string | null {
   if (!(p.walkSec >= 0)) return 'A sétaszakasz hossza nem lehet negatív.';
   if (!(p.runPace > 0)) return 'Adj meg futótempót.';
   if (p.walkSec > 0 && !(p.walkPace > 0)) return 'Adj meg sétatempót.';
+  if (p.leadIn?.some(k => !Number.isInteger(k) || k < 0 || k > 50)) return 'A felvezetés számai 0 és 50 közötti egész számok legyenek.';
+  if (p.leadInPace !== undefined && !(p.leadInPace > 0)) return 'Adj meg felvezető tempót, vagy hagyd üresen.';
+  if (p.skipEvery !== undefined && p.skipEvery !== 0 && !(Number.isInteger(p.skipEvery) && p.skipEvery >= 2)) return 'A kihagyás gyakorisága legalább minden 2. séta legyen.';
   return null;
 }
 
+/** The plan's segments in order (endless; the caller stops at the finish). */
+export function* steps(p: Plan): Generator<Step> {
+  if (p.walkSec <= 0) { yield { kind: 'run', sec: Infinity, pace: p.runPace, phase: 'main' }; return; }
+  const lp = p.leadInPace ?? p.runPace;
+  for (const k of p.leadIn ?? []) {
+    yield { kind: 'run', sec: (k + 1) * p.runSec + k * p.walkSec, pace: lp, phase: 'lead', skipped: k > 0 };
+    yield { kind: 'walk', sec: p.walkSec, pace: p.walkPace, phase: 'lead' };
+  }
+  const n = p.skipEvery && p.skipEvery >= 2 ? p.skipEvery : 0;
+  for (let i = 1; ; i++) {
+    yield { kind: 'run', sec: p.runSec, pace: p.runPace, phase: 'main' };
+    if (n && i % n === 0) yield { kind: 'run', sec: p.walkSec, pace: p.runPace, phase: 'main', skipped: true };
+    else yield { kind: 'walk', sec: p.walkSec, pace: p.walkPace, phase: 'main' };
+  }
+}
+
+export const leadInTime = (p: Plan) =>
+  p.walkSec > 0 ? (p.leadIn ?? []).reduce((s, k) => s + (k + 1) * p.runSec + (k + 1) * p.walkSec, 0) : 0;
+
 /** Exact finish of a plan. */
 export function finish(p: Plan): Finish {
-  const runD = kmDist(p.runSec, p.runPace);
-  if (p.walkSec <= 0) {
-    const time = (p.distance * p.runPace) / 1000;
-    return {
-      time, avgPace: p.runPace, runTime: time, walkTime: 0, runDistance: p.distance, walkDistance: 0,
-      fullCycles: 0, endsIn: 'run', runShare: 1, cycleTime: time, cycleDistance: p.distance, watchRepeats: 1,
-    };
+  let time = 0, covered = 0, runTime = 0, walkTime = 0, runDistance = 0, walkDistance = 0;
+  let fullCycles = 0, skippedWalks = 0, endsIn: 'run' | 'walk' = 'run', guard = 0;
+  for (const st of steps(p)) {
+    if (++guard > 2_000_000) throw new Error('Túl sok szakasz.');
+    const d = st.sec === Infinity ? Infinity : kmDist(st.sec, st.pace);
+    const last = covered + d >= p.distance - 1e-9;
+    const dd = last ? p.distance - covered : d;
+    const tt = last ? (dd * st.pace) / 1000 : st.sec;
+    time += tt; covered += dd;
+    if (st.kind === 'run') { runTime += tt; runDistance += dd; } else { walkTime += tt; walkDistance += dd; }
+    if (last) { endsIn = st.kind; break; }
+    if (st.skipped && st.phase === 'main') skippedWalks++;
+    if (st.phase === 'main' && (st.kind === 'walk' || st.skipped)) fullCycles++;
   }
-  const walkD = kmDist(p.walkSec, p.walkPace);
-  const cycleD = runD + walkD, cycleT = p.runSec + p.walkSec;
-  let n = Math.floor(p.distance / cycleD);
-  let rem = p.distance - n * cycleD;
-  if (rem < 1e-9 && n > 0) { n -= 1; rem = cycleD; } // finishing exactly at a cycle end = end of a walk
-  let runTime = n * p.runSec, walkTime = n * p.walkSec, runDistance = n * runD, walkDistance = n * walkD;
-  let endsIn: 'run' | 'walk';
-  if (rem <= runD) {
-    runTime += (rem * p.runPace) / 1000; runDistance += rem; endsIn = 'run';
-  } else {
-    runTime += p.runSec; runDistance += runD;
-    const w = rem - runD;
-    walkTime += (w * p.walkPace) / 1000; walkDistance += w; endsIn = 'walk';
+  // lead-in skips that happened before the finish
+  if (p.walkSec > 0) {
+    let t = 0;
+    for (const k of p.leadIn ?? []) { if (t + (k + 1) * p.runSec + k * p.walkSec > time) break; skippedWalks += k; t += (k + 1) * (p.runSec + p.walkSec); }
   }
-  const time = runTime + walkTime;
+  const cycleT = p.walkSec > 0 ? p.runSec + p.walkSec : time;
+  const cycleD = p.walkSec > 0 ? kmDist(p.runSec, p.runPace) + kmDist(p.walkSec, p.walkPace) : p.distance;
+  const lead = leadInTime(p);
   return {
     time, avgPace: (time / p.distance) * 1000, runTime, walkTime, runDistance, walkDistance,
-    fullCycles: n, endsIn, runShare: runTime / time, cycleTime: cycleT, cycleDistance: cycleD,
-    watchRepeats: Math.ceil(time / cycleT),
+    fullCycles, endsIn, runShare: runTime / time, cycleTime: cycleT, cycleDistance: cycleD,
+    leadInTime: lead, skippedWalks,
+    watchRepeats: p.walkSec > 0 ? Math.max(0, Math.ceil((time - lead) / cycleT)) : 1,
   };
+}
+
+/** Lead-in as a timeline of merged segments: [kind, from, to] in seconds from the start. */
+export function leadInTimeline(p: Plan): { kind: 'run' | 'walk'; from: number; to: number }[] {
+  const out: { kind: 'run' | 'walk'; from: number; to: number }[] = [];
+  let t = 0;
+  for (const st of steps(p)) {
+    if (st.phase !== 'lead') break;
+    out.push({ kind: st.kind, from: t, to: t + st.sec });
+    t += st.sec;
+  }
+  return out;
+}
+
+/** Approximate gain of running through one walk break: [extra metres, seconds saved]. */
+export function skippedWalkGain(p: Plan): [number, number] {
+  if (p.walkSec <= 0) return [0, 0];
+  const extra = p.walkSec * (1000 / p.runPace - 1000 / p.walkPace);
+  return [extra, (extra * finish(p).avgPace) / 1000];
+}
+
+/** Effect of skipping every N-th walk (same lead-in): rows for N = none, 6..2. */
+export function skipTable(p: Plan, ns = [0, 6, 5, 4, 3, 2]) {
+  const base = finish({ ...p, skipEvery: 0 }).time;
+  return ns.map(n => { const f = finish({ ...p, skipEvery: n }); return { n, f, gain: base - f.time }; });
 }
 
 /** Time at which a given distance (m) is reached under the plan. */
@@ -111,17 +171,18 @@ export function requiredRunPace(p: Omit<Plan, 'runPace'>, target: number): numbe
 }
 
 /**
- * Share of running time needed for `target`, with both paces fixed (averaged model).
- * Returns the run seconds per `walkSec` of walking, or null if not reachable.
- * 'continuous' means even non-stop running at runPace is just enough or too slow.
+ * Run seconds per run segment needed for `target`, with both paces and the walk length fixed.
+ * Exact model (bisection on finish), so lead-in and skipping are taken into account.
+ * Returns 'continuous' if even near-continuous running is just enough, null if not reachable.
  */
 export function requiredRunSeconds(p: Omit<Plan, 'runSec'>, target: number): number | 'continuous' | null {
-  const vr = 1000 / p.runPace, vw = 1000 / p.walkPace, v = p.distance / target;
-  if (v >= vr) return v > vr * 1.0005 ? null : 'continuous';
-  if (v <= vw) return 0;
-  const f = (v - vw) / (vr - vw); // time share of running
-  if (f >= 0.999) return 'continuous';
-  return (f / (1 - f)) * p.walkSec;
+  const t = (rs: number) => finish({ ...p, runSec: rs } as Plan).time;
+  if (finish({ ...p, runSec: 60, walkSec: 0 } as Plan).time > target + 0.5) return null;
+  let lo = 1, hi = 3600;
+  if (t(hi) > target) return 'continuous';
+  if (t(lo) <= target) return 0;
+  for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (t(mid) > target) lo = mid; else hi = mid; }
+  return hi;
 }
 
 export interface RatioRow { label: string; runSec: number; walkSec: number; f: Finish }
@@ -132,7 +193,7 @@ export function ratioTable(p: Plan, ratios = [1, 2, 3, 4, 5, 9]): RatioRow[] {
   const rows: RatioRow[] = ratios.map(r => ({
     label: `${fmtDur(r * w)} : ${fmtDur(w)}`, runSec: r * w, walkSec: w, f: finish({ ...p, runSec: r * w, walkSec: w }),
   }));
-  rows.push({ label: 'folyamatos', runSec: p.runSec, walkSec: 0, f: finish({ ...p, walkSec: 0 }) });
+  rows.push({ label: 'folyamatos', runSec: p.runSec, walkSec: 0, f: finish({ ...p, walkSec: 0, leadIn: [], skipEvery: 0 }) });
   return rows;
 }
 

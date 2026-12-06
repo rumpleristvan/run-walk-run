@@ -20,9 +20,16 @@ Három számítási mód:
 
 Mindegyikhez: teljes ciklusok száma, hogy a cél futás vagy séta közben van-e, **Apple Watch ismétlésszám** (és +15%-os tartalék), arány-összehasonlító táblázat (1:1 … 9:1, folyamatos), célidő-táblázat a szükséges futótempóval, kilométerenkénti részidők.
 
+### Haladó: felvezetés és séták kihagyása
+
+- **Felvezetés a rajt után** (pl. tömegrajtnál): egy számsor, hány sétát futsz át egymás után. Alapérték: `3, 2, 1` → 11′ futás, séta, 8′ futás, séta, 5′ futás, séta (2:00/1:00-nál összesen 27′), utána a megszokott ritmus. Megadható külön, lassabb felvezető tempó is.
+- **Menet közben kihagyott séták**: minden N-edik séta átfutása (pl. lejtőn, hátszélben). Az átfutott séta futótempóval számít.
+- A kalkulátor kiírja a felvezetés idővonalát, mindkét opció hatását (nyereség vagy veszteség az opció nélkülihez képest), egy átfutott séta értékét (5:45/9:44-nél kb. +71 m, kb. 28 mp), egy kihagyási táblázatot, és az **Apple Watch-ra beállítandó lépéseket** (felvezetés lépései + Ismétlés N×).
+- A szükséges futótempó és arány számítása ezeket az opciókat is figyelembe veszi.
+
 ### A modell
 
-Ismétlődő ciklusok: `futás (runSec, runPace)` → `séta (walkSec, walkPace)`, futással kezdve, egyéb megállás nélkül. A célba érés **pontosan szimulált**: a táv vége eshet futó- vagy sétaszakasz közepére is. Ezért az eredmény néhány másodperccel eltérhet az egyszerű „táv × átlagtempó” képlettől (félmaratonon jellemzően 10–20 mp-cel rövidebb, mert a cél futás közben van). A szükséges futótempót ugyanez a modell adja vissza (felezéses kereséssel), így a megjelenített célidő mindig egyezik a céllal.
+Opcionális felvezetés, majd ismétlődő ciklusok: `futás (runSec, runPace)` → `séta (walkSec, walkPace)`, futással kezdve, egyéb megállás nélkül; minden N-edik séta átfutható. A célba érés **pontosan szimulált**: a táv vége eshet futó- vagy sétaszakasz közepére is. Ezért az eredmény néhány másodperccel eltérhet az egyszerű „táv × átlagtempó” képlettől (félmaratonon jellemzően 10–20 mp-cel rövidebb, mert a cél futás közben van). A szükséges futótempót ugyanez a modell adja vissza (felezéses kereséssel), így a megjelenített célidő mindig egyezik a céllal.
 
 ## FIT elemzés
 

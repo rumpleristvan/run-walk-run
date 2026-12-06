@@ -68,6 +68,27 @@
         </div>
       </fieldset>
 
+      <details class="adv" id="adv">
+        <summary>Haladó: felvezetés és séták kihagyása</summary>
+        <label class="check"><input type="checkbox" id="lead-on"> Felvezetés a rajt után (átfutott séták)</label>
+        <div class="pair">
+          <label class="field">Egymás után átfutott séták <span class="unit"><input id="lead" inputmode="numeric" value="3, 2, 1"></span></label>
+          <label class="field">Tempó a felvezetésben <span class="unit"><input id="lead-pace" inputmode="decimal" placeholder="= futótempó"> /km</span></label>
+        </div>
+        <p class="hint" id="lead-tl"></p>
+        <label class="field">Menet közben kihagyott séták
+          <select id="skip">
+            <option value="0">nincs kihagyás</option>
+            <option value="6">minden 6. séta</option>
+            <option value="5">minden 5. séta</option>
+            <option value="4">minden 4. séta</option>
+            <option value="3">minden 3. séta</option>
+            <option value="2">minden 2. séta</option>
+          </select>
+        </label>
+        <p class="hint">A felvezetés tömegrajtnál hasznos: a „3, 2, 1” azt jelenti, hogy először 3 sétát átfutsz (11 perc futás), séta, majd 2-t (8 perc), séta, majd 1-et (5 perc), séta, és onnan a megszokott ritmus. A menet közbeni kihagyás pl. lejtőn vagy hátszélben: az átfutott séta futótempóval számít.</p>
+      </details>
+
       <fieldset>
         <legend>Mit számoljak?</legend>
         <div class="seg" id="mode">
@@ -88,6 +109,7 @@
       <div class="err" id="err" role="alert"></div>
       <div class="big"><span class="num" id="big"></span><span class="lbl" id="big-lbl"></span></div>
       <div class="kpis" id="kpis"></div>
+      <ul class="effects" id="effects"></ul>
       <div class="fig" id="cycle-fig"><svg id="cycle-svg" role="img" aria-label="Egy ciklus futás- és sétaaránya"></svg></div>
       <p class="hint" id="model-note">Pontos szimuláció: minden ciklus futással kezdődik, és a célba érés egy futó- vagy sétaszakasz közben is történhet. Egyéb megállás nincs benne.</p>
     </div>
@@ -97,6 +119,15 @@
     <details open>
       <summary>Arányok összehasonlítása ugyanezekkel a tempókkal</summary>
       <div class="scroll"><table id="ratio-table"><thead><tr><th>Futás : séta</th><th>Futás aránya</th><th>Átlagtempó</th><th>Célidő</th><th>Watch-ismétlés</th></tr></thead><tbody></tbody></table></div>
+    </details>
+    <details>
+      <summary>Séták kihagyásának hatása</summary>
+      <div class="scroll"><table id="skip-table"><thead><tr><th>Kihagyás</th><th>Futás aránya</th><th>Átlagtempó</th><th>Célidő</th><th>Nyereség</th></tr></thead><tbody></tbody></table></div>
+    </details>
+    <details>
+      <summary>Apple Watch: beállítandó lépések</summary>
+      <ol class="blocks" id="watch-blocks"></ol>
+      <p class="hint">iPhone Fitness → Edzés → Szabadtéri futás → egyéni edzés. A felvezetés lépései időcélú Futás/Séta lépések, utána egy Ismétlés blokk. A menet közbeni kihagyást nem kell beprogramozni: egyszerűen átfutod a sétát.</p>
     </details>
     <details>
       <summary>Célidők és szükséges futótempó (ezzel az aránnyal és sétatempóval)</summary>

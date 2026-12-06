@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached on first visit; FIT files are never cached.
-const CACHE = 'run-walk-run-v1';
+const CACHE = 'run-walk-run-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

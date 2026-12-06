@@ -1,6 +1,7 @@
 import './style.css';
 import {
   finish, requiredRunPace, requiredRunSeconds, ratioTable, kmSplits, validatePlan,
+  leadInTimeline, skippedWalkGain, skipTable,
   parsePace, parseTotal, fmtDur, fmtPace, type Plan, type Finish,
 } from '../calc/calc';
 import { parseFit } from '../fit/fit';
@@ -9,7 +10,7 @@ import { analyzeRun, type RunAnalysis } from '../analysis/runwalk';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const inp = (id: string) => $<HTMLInputElement>(id);
 const STORE = 'run-walk-run:v1';
-const FIELDS = ['dist', 'run-sec', 'walk-sec', 'run-pace', 'walk-pace', 'target', 'target-pace'];
+const FIELDS = ['dist', 'run-sec', 'walk-sec', 'run-pace', 'walk-pace', 'target', 'target-pace', 'lead', 'lead-pace', 'skip'];
 
 type Mode = 'finish' | 'pace' | 'ratio';
 const mode = (): Mode => (document.querySelector<HTMLInputElement>('input[name=mode]:checked')?.value ?? 'finish') as Mode;
@@ -40,7 +41,20 @@ function readPlan(): Plan | null {
   const runSec = readNumber('run-sec', parseSegment), walkSec = readNumber('walk-sec', parseSegment);
   const runPace = readNumber('run-pace', parsePace, mode() !== 'pace'), walkPace = readNumber('walk-pace', parsePace, walkSec !== 0);
   if (distKm === null || runSec === null || walkSec === null || walkPace === null && walkSec !== 0) return null;
-  return { distance: distKm * 1000, runSec, walkSec, runPace: runPace ?? 360, walkPace: walkPace ?? 600 };
+  const plan: Plan = { distance: distKm * 1000, runSec, walkSec, runPace: runPace ?? 360, walkPace: walkPace ?? 600 };
+  if (inp('lead-on').checked) {
+    const nums = inp('lead').value.split(/[,;\s]+/).filter(Boolean).map(Number);
+    const ok = nums.length > 0 && nums.every(n => Number.isInteger(n) && n >= 0 && n <= 50);
+    inp('lead').classList.toggle('bad', !ok);
+    if (!ok) return null;
+    plan.leadIn = nums;
+    const lp = inp('lead-pace').value.trim() ? readNumber('lead-pace', parsePace) : null;
+    if (inp('lead-pace').value.trim() && lp === null) return null;
+    if (lp) plan.leadInPace = lp;
+  } else { inp('lead').classList.remove('bad'); inp('lead-pace').classList.remove('bad'); }
+  const sk = +inp('skip').value;
+  if (sk >= 2) plan.skipEvery = sk;
+  return plan;
 }
 
 function kpi(label: string, value: string, cls = '') {
@@ -78,7 +92,7 @@ function compute() {
   } else if (!target) {
     showErr(err, 'Add meg a tervezett összidőt (pl. 2:15:00) vagy az átlagtempót.'); return;
   } else if (m === 'pace') {
-    const rp = requiredRunPace({ distance: p.distance, runSec: p.runSec, walkSec: p.walkSec, walkPace: p.walkPace }, target);
+    const rp = requiredRunPace({ ...p }, target);
     if (rp === null) { showErr(err, 'Ez a célidő ezzel az aránnyal és sétatempóval nem érhető el ésszerű futótempóval (2:00/km és a sétatempó között).'); return; }
     plan.runPace = rp;
     big = fmtPace(rp) + '/km'; lbl = `szükséges futótempó a ${fmtDur(target)} célidőhöz`;
@@ -89,7 +103,7 @@ function compute() {
     }
   } else {
     if (p.walkSec <= 0) { showErr(err, 'Az arány számításához adj meg sétahosszt (pl. 1:00).'); return; }
-    const rs = requiredRunSeconds({ distance: p.distance, walkSec: p.walkSec, runPace: p.runPace, walkPace: p.walkPace }, target);
+    const rs = requiredRunSeconds({ ...p }, target);
     if (rs === null) { showErr(err, 'Ezzel a futótempóval folyamatos futással sem érhető el ez a célidő.'); return; }
     if (rs === 'continuous') { plan.walkSec = 0; big = 'folyamatos'; lbl = 'a célidőhöz végig futni kell ezzel a tempóval'; }
     else if (rs < 1) { big = 'séta is elég'; lbl = 'a célidő sétatempóval is teljesíthető'; plan.runSec = 1; }
@@ -107,6 +121,7 @@ function compute() {
   $('big').textContent = big; $('big-lbl').textContent = lbl;
 
   const reserve = Math.ceil(f.watchRepeats * 1.15);
+  const afterLead = plan.leadIn?.length ? ' a felvezetés után' : '';
   $('kpis').innerHTML = [
     kpi('célidő', fmtDur(f.time)),
     kpi('átlagtempó', fmtPace(f.avgPace) + '/km'),
@@ -114,7 +129,7 @@ function compute() {
     kpi(`séta · ${metres(f.walkDistance)}`, fmtDur(f.walkTime), 'w'),
     kpi('futással töltött idő', pct(f.runShare)),
     kpi(plan.walkSec > 0 ? `teljes ciklus, a cél ${f.endsIn === 'run' ? 'futás' : 'séta'} közben` : 'folyamatos futás', plan.walkSec > 0 ? String(f.fullCycles) : '–'),
-    kpi(`Apple Watch ismétlés (tartalékkal ${reserve})`, plan.walkSec > 0 ? String(f.watchRepeats) : '–'),
+    kpi(`Apple Watch ismétlés${afterLead} (tartalékkal ${reserve})`, plan.walkSec > 0 ? String(f.watchRepeats) : '–'),
     kpi('futótempó / sétatempó', `${fmtPace(plan.runPace)} / ${plan.walkSec > 0 ? fmtPace(plan.walkPace) : '–'}`),
   ].join('');
 
@@ -125,7 +140,49 @@ function compute() {
   }
   drawCycle();
   tables(plan, f);
+  advanced(plan, f);
   chips();
+}
+
+function signed(sec: number) {
+  return `${fmtDur(Math.abs(sec))} ${sec >= 0 ? 'nyereség' : 'veszteség'}`;
+}
+
+function advanced(plan: Plan, f: Finish) {
+  // lead-in timeline text
+  const tl = leadInTimeline(plan);
+  $('lead-tl').textContent = plan.leadIn?.length
+    ? 'Idővonal: ' + tl.map(s => `${fmtDur(s.from)}–${fmtDur(s.to)} ${s.kind === 'run' ? 'futás' : 'séta'}`).join(' · ') + ` · utána ${fmtSeg(plan.runSec)} : ${fmtSeg(plan.walkSec)}`
+    : '';
+  // effects
+  const eff: string[] = [];
+  if (plan.walkSec > 0) {
+    if (plan.leadIn?.length) {
+      const noLead = finish({ ...plan, leadIn: [], leadInPace: undefined });
+      const skipped = plan.leadIn.reduce((a, k) => a + k, 0);
+      eff.push(`Felvezetés (${fmtDur(f.leadInTime)}, ${skipped} átfutott séta${plan.leadInPace ? `, ${fmtPace(plan.leadInPace)}/km` : ''}): <b>${signed(noLead.time - f.time)}</b> felvezetés nélkülihez képest.`);
+    }
+    if (plan.skipEvery) {
+      const noSkip = finish({ ...plan, skipEvery: 0 });
+      eff.push(`Minden ${plan.skipEvery}. séta átfutása: <b>${signed(noSkip.time - f.time)}</b>.`);
+    }
+    const [m, s] = skippedWalkGain(plan);
+    eff.push(`Egy átfutott séta kb. <b>+${Math.round(m)} m</b>, kb. <b>${Math.round(s)} mp</b> a célidőben.`);
+  }
+  $('effects').innerHTML = eff.map(e => `<li>${e}</li>`).join('');
+
+  // skip table
+  $('skip-table').querySelector('tbody')!.innerHTML = plan.walkSec > 0 ? skipTable(plan).map(r =>
+    `<tr class="${(plan.skipEvery ?? 0) === r.n ? 'cur' : ''}"><td>${r.n ? `minden ${r.n}. séta` : 'nincs'}</td><td>${pct(r.f.runShare)}</td><td>${fmtPace(r.f.avgPace)}/km</td><td>${fmtDur(r.f.time)}</td><td>${r.n ? '−' + fmtDur(r.gain) : '–'}</td></tr>`).join('')
+    : '<tr><td colspan="5">Folyamatos futásnál nincs séta.</td></tr>';
+
+  // watch blocks
+  const items: string[] = [];
+  if (plan.walkSec > 0) {
+    for (const s of tl) items.push(`<li><span class="${s.kind === 'run' ? 'r' : 'w'}">${s.kind === 'run' ? 'Futás' : 'Séta'}</span> ${fmtDur(s.to - s.from)} (idő)</li>`);
+    items.push(`<li>Ismétlés <b>${f.watchRepeats}×</b> (tartalékkal ${Math.ceil(f.watchRepeats * 1.15)}×): <span class="r">Futás</span> ${fmtSeg(plan.runSec)} · <span class="w">Séta</span> ${fmtSeg(plan.walkSec)}</li>`);
+  } else items.push('<li>Egyetlen nyitott futás lépés (folyamatos futás).</li>');
+  $('watch-blocks').innerHTML = items.join('');
 }
 
 function tables(plan: Plan, f: Finish) {
@@ -140,7 +197,7 @@ function tables(plan: Plan, f: Finish) {
   for (let k = -3; k <= 3; k++) {
     const T = base + k * 300;
     if (T <= 0) continue;
-    const rp = requiredRunPace({ distance: plan.distance, runSec: plan.runSec, walkSec: plan.walkSec, walkPace: plan.walkPace }, T);
+    const rp = requiredRunPace({ ...plan }, T);
     rows.push(`<tr class="${k === 0 ? 'cur' : ''}"><td>${fmtDur(T)}</td><td>${fmtPace((T / plan.distance) * 1000)}/km</td><td>${rp ? fmtPace(rp) + '/km' : '–'}</td></tr>`);
   }
   $('target-table').querySelector('tbody')!.innerHTML = rows.join('');
@@ -187,7 +244,9 @@ document.querySelectorAll<HTMLButtonElement>('#ratio-chips button').forEach(b =>
   inp('run-sec').value = fmtSeg(a); inp('walk-sec').value = fmtSeg(c); compute();
 }));
 document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', compute));
-for (const id of ['dist', 'run-sec', 'walk-sec', 'run-pace', 'walk-pace']) inp(id).addEventListener('input', () => { if (id === 'dist') syncTargetPace(); compute(); });
+for (const id of ['dist', 'run-sec', 'walk-sec', 'run-pace', 'walk-pace', 'lead', 'lead-pace']) inp(id).addEventListener('input', () => { if (id === 'dist') syncTargetPace(); compute(); });
+inp('lead-on').addEventListener('change', compute);
+$('skip').addEventListener('change', compute);
 
 function distM() { const v = parseFloat(inp('dist').value.replace(',', '.')); return v > 0 ? v * 1000 : null; }
 function syncTargetPace() {
@@ -205,7 +264,7 @@ function setMode(m: Mode) { const r = document.querySelector<HTMLInputElement>(`
 $('form').addEventListener('submit', e => e.preventDefault());
 
 function save() {
-  try { localStorage.setItem(STORE, JSON.stringify({ ...Object.fromEntries(FIELDS.map(f => [f, inp(f).value])), mode: mode() })); } catch { /* storage optional */ }
+  try { localStorage.setItem(STORE, JSON.stringify({ ...Object.fromEntries(FIELDS.map(f => [f, inp(f).value])), mode: mode(), leadOn: inp('lead-on').checked })); } catch { /* storage optional */ }
 }
 function load() {
   try {
@@ -213,6 +272,8 @@ function load() {
     if (!s) return;
     for (const f of FIELDS) if (typeof s[f] === 'string') inp(f).value = s[f];
     if (s.mode) setMode(s.mode);
+    inp('lead-on').checked = !!s.leadOn;
+    if (s.leadOn || +s.skip >= 2) ($('adv') as HTMLDetailsElement).open = true;
   } catch { /* ignore */ }
 }
 
