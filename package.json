@@ -1,0 +1,21 @@
+{
+  "name": "run-walk-run",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Run-walk-run (Galloway) calculator with Apple Watch FIT analysis. Runs locally in the browser (PWA).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "icons": "python3 scripts/make_icons.py"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
