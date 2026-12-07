@@ -72,3 +72,5 @@ A `main` ágra feltöltés után a GitHub Actions lefuttatja a típusellenőrzé
 A PWA működéséről részletesen: [swim-fit-merger/docs/PWA.md](https://github.com/rumpleristvan/swim-fit-merger/blob/main/docs/PWA.md).
 
 A számok elméleti értékek állandó tempóval; versenyen frissítés, tömeg és a második félben jelentkező lassulás módosíthatja őket.
+
+A kód felépítése, a modell és a FIT-elemzés részletesen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (magyarul).
