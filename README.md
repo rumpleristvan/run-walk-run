@@ -65,9 +65,37 @@ A `main` ágra feltöltés után a GitHub Actions lefuttatja a típusellenőrzé
 
 ## Telepítés
 
-- **iPhone:** Safari → Megosztás → **Főképernyőhöz adás**.
-- **Android:** Chrome → ⋮ → **Alkalmazás telepítése**.
-- **Mac/Windows:** Chrome/Edge címsor → telepítés ikon; Safari → Fájl → **Hozzáadás a Dockhoz**.
+Az alkalmazás telepítés nélkül is használható a fenti címen, böngészőből. Telepítve saját ikonnal indul, és az első megnyitás után internet nélkül is működik. A fájlok sosem kerülnek fel sehova, minden a készüléken történik.
+
+### iPhone / iPad
+
+1. Nyisd meg a címet **Safariban** (iPhone-on csak Safariból lehet a kezdőképernyőre tenni).
+2. Koppints a **Megosztás** gombra (négyzet felfelé mutató nyíllal).
+3. Válaszd a **Főképernyőhöz adás** pontot, majd a **Hozzáadás** gombot.
+4. Nyisd meg egyszer az ikonról internetkapcsolattal; utána offline is indul.
+
+Használat: a **FIT elemzés** fülön a **Fájlok** appból választod ki a Strava-exportot (Strava weben → aktivitás → ⋯ → *Export Original*; iPhone-on Safari → aA → *Asztali webhely kérése*).
+
+### Android
+
+1. Nyisd meg a címet **Chrome-ban**.
+2. Ha alul megjelenik az **Alkalmazás telepítése** sáv, koppints rá. Ha nem, a jobb felső **⋮** menüben válaszd az **Alkalmazás telepítése** pontot (régebbi Chrome-ban: **Hozzáadás a kezdőképernyőhöz**).
+3. Erősítsd meg a **Telepítés** gombbal. Az app az alkalmazások közé és a kezdőképernyőre kerül.
+
+Samsung Internet böngészőben: menü (☰) → **Oldal hozzáadása** → **Kezdőképernyő**.
+
+Használat: a FIT fájlt a **Letöltések** mappából választhatod ki.
+
+### Mac / Windows
+
+- **Chrome vagy Edge:** a címsor jobb szélén megjelenő telepítés ikon (monitor lefelé mutató nyíllal), vagy menü → **Mentés és megosztás** / **Alkalmazások** → **Telepítés**.
+- **Safari (macOS Sonoma vagy újabb):** **Fájl** menü → **Hozzáadás a Dockhoz**.
+
+A telepített app saját ablakban indul, böngészősáv nélkül; a FIT fájlt a Letöltések mappából vagy fogd-és-vidd módszerrel adhatod meg.
+
+### Frissítés
+
+Új verzió a `main` ágra feltöltés után néhány perccel kikerül; a telepített app a következő, internettel történő megnyitáskor magától frissül.
 
 A PWA működéséről részletesen: [swim-fit-merger/docs/PWA.md](https://github.com/rumpleristvan/swim-fit-merger/blob/main/docs/PWA.md).
 
