@@ -79,4 +79,21 @@ suite('parsing', () => {
     expect(fmtDur(8130)).toBe('2:15:30');
     expect(fmtDur(324)).toBe('5:24');
   });
+  it('uses the distance to tell minutes:seconds from hours:minutes', () => {
+    expect(parseTotal('25:00', 5000)).toBe(1500);
+    expect(parseTotal('0:25:00', 5000)).toBe(1500);
+    expect(parseTotal('58:30', 10000)).toBe(3510);
+    expect(parseTotal('1:05', 10000)).toBe(3900);
+    expect(parseTotal('0:25', 5000)).toBe(1500);
+    expect(parseTotal('2:15', HALF_MARATHON)).toBe(8100);
+    expect(parseTotal('6:30', 42195)).toBe(23400);
+    expect(parseTotal('2:75', HALF_MARATHON)).toBeNull();
+  });
+  it('reads back the displayed finish time', () => {
+    for (const distance of [1000, 5000, 10000, HALF_MARATHON])
+      for (const runPace of [200, 345, 480]) {
+        const t = Math.round(finish({ ...hm, distance, runPace }).time);
+        expect(parseTotal(fmtDur(t), distance)).toBe(t);
+      }
+  });
 });

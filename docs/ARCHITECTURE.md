@@ -42,7 +42,7 @@ tests/
 
 ### Egységek
 
-Belül minden **méter**, **másodperc** és **másodperc/km** (tempó). Az 5:45-ös tempó tehát `345`, a félmaraton `21097.5`. A kijelzéshez a `fmtDur()` és `fmtPace()` alakítja vissza „5:45”, „2:15:00” formára, a beíráshoz a `parseClock()`, `parsePace()`, `parseTotal()` olvas be (elfogad „5:45”-öt, „5,5”-öt, „2:15”-öt is).
+Belül minden **méter**, **másodperc** és **másodperc/km** (tempó). Az 5:45-ös tempó tehát `345`, a félmaraton `21097.5`. A kijelzéshez a `fmtDur()` és `fmtPace()` alakítja vissza „5:45”, „2:15:00” formára, a beíráshoz a `parseClock()`, `parsePace()`, `parseTotal()` olvas be (elfogad „5:45”-öt, „5,5”-öt, „2:15”-öt is). A `parseTotal()` a táv alapján dönti el, hogy az „a:bb” óra:perc vagy perc:másodperc: félmaratonon a „2:15” 2 óra 15 perc, 5 km-en a „25:00” 25 perc.
 
 ### A terv (`Plan`)
 
@@ -97,7 +97,7 @@ Bemenet: egy Apple Watch-os futás FIT fájlja (Strava → Export Original). A f
    - Elsődlegesen a **körökből** (`lapSegments()`): az Apple Watch egyéni edzése minden futó- és sétaszakaszt külön körként ír.
    - Ha a fájlban nincs kör, a **sebességből** (`speedSegments()`): a sebességet 7 mp-es ablakkal simítja, a gyors és lassú részek határát két csoportra bontással (`twoMeansThreshold()`) keresi meg, és a 15 mp-nél rövidebb kilengéseket összevonja. Ilyenkor figyelmeztet, hogy a szakaszok becsültek.
 3. **Melyik a futás, melyik a séta?**
-   - Sebesség szerint: a `twoMeansThreshold()` a szakaszok sebességét két csoportra bontja (gyors és lassú), és a kettő közé teszi a határt.
+   - Sebesség szerint: a `twoMeansThreshold()` a szakaszok sebességét két csoportra bontja (gyors és lassú), és a kettő közé teszi a határt. A 0,5 m/s alatti szakasz **megállás**: ebből kimarad, és mindig az eltérő szakaszok közé kerül.
    - Időtartam szerint: a gyors szakaszok leggyakoribb hossza a futás (pl. 120 mp), a lassúaké a séta (60 mp). A ±3 mp-en belül egyező szakaszok a „szabályosak” (`standard`).
    - Ami ettől eltér (bemelegítés, folyamatos rész a végén, maradék, szünet), az **eltérő szakasz** (`extras`): külön listázva, a tempókba nem számít bele. Ezért egyezik a nov. 18-i elemzés a korábbi kézi számítással (5:24 / 9:44).
 4. **Összesítés** (`phase()`): futás és séta külön: darabszám, idő, táv, tempó, időarányos átlagpulzus.
@@ -115,7 +115,7 @@ Az eredmény (`RunAnalysis`) minden adatot tartalmaz a kártyához, a grafikonho
 
 ## 6. Tesztek
 
-`npm test` – 30 teszt. A legfontosabbak:
+`npm test` – 39 teszt. A legfontosabbak:
 
 - a pontos modell legfeljebb egy ciklusnyival tér el az átlagolt képlettől, és a futás + séta ideje kiadja a célidőt;
 - a szükséges tempó és arány visszaszámolva pontosan a célidőt adja – felvezetéssel és kihagyással is;

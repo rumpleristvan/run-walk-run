@@ -218,12 +218,25 @@ export function parsePace(s: string): number | null {
   return parseClock(t);
 }
 
-/** Duration input for total time: "2:15" = 2 h 15 min, "2:15:30", or "135" (minutes). */
-export function parseTotal(s: string): number | null {
+/** Slower than this (s/km), "a:bb" cannot be hours:minutes. */
+const SLOWEST_PLAUSIBLE_PACE = 45 * 60;
+
+/**
+ * Duration input for total time: "2:15" = 2 h 15 min, "2:15:30", or "135" (minutes).
+ * With the distance (m) known, "25:00" for 5 km is read as 25 min, because 25 hours would be
+ * implausibly slow. This also reads back every time below one hour written by fmtDur().
+ */
+export function parseTotal(s: string, distance?: number): number | null {
   const t = s.trim().replace(',', '.');
   if (/^\d+(\.\d+)?$/.test(t)) return parseFloat(t) * 60;
   const m = t.match(/^(\d+):(\d{1,2})$/);
-  if (m) return +m[1] * 3600 + +m[2] * 60;
+  if (m) {
+    const a = +m[1], b = +m[2];
+    if (b >= 60) return null;
+    const hoursMinutes = a * 3600 + b * 60;
+    const tooSlow = distance !== undefined && distance > 0 && (hoursMinutes / distance) * 1000 > SLOWEST_PLAUSIBLE_PACE;
+    return tooSlow ? a * 60 + b : hoursMinutes;
+  }
   return parseClock(t);
 }
 
