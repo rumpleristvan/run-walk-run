@@ -79,7 +79,7 @@ function compute() {
       ? 'A célidőhöz szükséges futótempót számolom, a megadott aránnyal és sétatempóval.'
       : 'A célidőhöz szükséges futás : séta arányt számolom, a megadott futó- és sétatempóval és sétahosszal.';
   if (!p) { showErr(err, 'Ellenőrizd a pirossal jelölt mezőket.'); return; }
-  const target = parseTotal(inp('target').value);
+  const target = parseTotal(inp('target').value, p.distance);
   if (m !== 'finish') inp('target').classList.toggle('bad', !target);
 
   let plan = { ...p };
@@ -250,7 +250,7 @@ $('skip').addEventListener('change', compute);
 
 function distM() { const v = parseFloat(inp('dist').value.replace(',', '.')); return v > 0 ? v * 1000 : null; }
 function syncTargetPace() {
-  const T = parseTotal(inp('target').value), d = distM();
+  const d = distM(), T = parseTotal(inp('target').value, d ?? undefined);
   if (T && d) inp('target-pace').value = fmtPace((T / d) * 1000);
 }
 inp('target').addEventListener('input', () => { if (mode() === 'finish') setMode('pace'); syncTargetPace(); compute(); });
@@ -327,7 +327,7 @@ function renderRun(name: string, a: RunAnalysis) {
   const add = (t: string) => notes.append(el('li', '', t));
   add(`${a.cycles} teljes ciklus. Futás átlagpulzusa ${a.run.hrAvg ? Math.round(a.run.hrAvg) : '–'}, sétáé ${a.walk.hrAvg ? Math.round(a.walk.hrAvg) : '–'} bpm (a pulzus késve követi a terhelést, ezért a séta átlaga is magas lehet).`);
   if (a.walkHrDrop) add(`A séták alatt a pulzus átlagosan ${Math.round(a.walkHrDrop.avg)} bpm-et esett (${a.walkHrDrop.min}–${a.walkHrDrop.max} bpm, ${a.walkHrDrop.n} séta).`);
-  for (const e of a.extras) add(`Eltérő szakasz: ${fmtDur(e.start - (a.start - 631065600))} után ${fmtDur(e.duration)}, ${metres(e.distance)}, ${Number.isFinite(e.pace) ? fmtPace(e.pace) + '/km' : '–'} (${e.kind === 'run' ? 'futás' : 'séta'}). Nem számít bele a tempókba.`);
+  for (const e of a.extras) add(`Eltérő szakasz: ${fmtDur(e.start - (a.start - 631065600))} után ${fmtDur(e.duration)}, ${metres(e.distance)}, ${Number.isFinite(e.pace) ? fmtPace(e.pace) + '/km' : '–'} (${e.standing ? 'megállás' : e.kind === 'run' ? 'futás' : 'séta'}). Nem számít bele a tempókba.`);
   for (const w of a.warnings) add(w);
   card.append(notes);
 

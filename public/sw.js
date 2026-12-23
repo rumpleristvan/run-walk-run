@@ -1,13 +1,24 @@
 // Offline support: the app shell is cached on first visit; FIT files are never cached.
-const CACHE = 'run-walk-run-v3';
+const PREFIX = 'run-walk-run-';
+const CACHE = PREFIX + 'v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 
+// The first page load happens before this worker takes over, so the built JS/CSS (hashed
+// names) must be cached here too: they are read from the index.html being cached.
+async function cacheShell() {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(SHELL.map(url => new Request(url, { cache: 'reload' })));
+  const html = await (await cache.match('./index.html')).text();
+  await cache.addAll([...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)].map(m => m[1]));
+}
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(cacheShell().then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
+  // the other apps on this origin (github.io) have their own caches: only delete this app's old ones
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
@@ -20,8 +31,8 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.match('./index.html')));
     return;
   }
-  // hashed build assets: cache first
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+  // hashed build assets: cache first (ignoreVary: module scripts send an Origin header, the install did not)
+  e.respondWith(caches.match(req, { ignoreVary: true }).then(hit => hit || fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
   })));
