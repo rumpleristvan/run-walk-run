@@ -37,7 +37,7 @@ Bemenet: Strava → az Apple Watch-os futás → ⋯ → **Export Original** (iP
 
 - Az Apple Watch egyéni edzése minden futó- és sétaszakaszt külön körként (lap) ír. A két leggyakoribb körhossz a futás és a séta; a gyorsabb a futás.
 - Az ettől eltérő hosszú körök (bemelegítés, folyamatos rész a végén, maradék, szünet) külön listázva, és **nem** számítanak bele a futó- és sétatempóba.
-- Kör nélküli fájlnál a szakaszokat a simított sebességből becsli (és ezt jelzi).
+- Kör nélküli fájlnál és kilométerenkénti köröknél a szakaszokat a simított sebességből becsli (és ezt jelzi). Ha nincs futás–séta váltakozás, folyamatos futásként értékeli.
 - Eredmény: futó- és sétatempó, arány, ciklusszám, pulzus szakaszonként, a séták alatti pulzusesés, grafikon (szakaszok sebessége + pulzus).
 - **Átvétel a kalkulátorba**: a futó- és sétahosszt, valamint a két tempót beírja a kalkulátorba.
 

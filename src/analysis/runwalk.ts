@@ -6,6 +6,8 @@
  * Laps of other durations (warm-up, a final continuous stretch, a leftover partial segment)
  * are reported separately and left out of the cycle statistics.
  * Stops (standing still) are left out as well, so they can't be taken for the walk segments.
+ * Automatic distance laps (every km) are not run/walk segments: the speed decides there, and if no
+ * clear alternation is found, the file is reported as a continuous run.
  * Fallback without laps: segments from smoothed speed with a two-cluster threshold.
  */
 import { FIT_EPOCH, MSG, INVALID_U32, dataMessages, type FitFile } from '../fit/fit';
@@ -30,6 +32,7 @@ export interface PhaseStats { count: number; time: number; distance: number; pac
 
 export interface RunAnalysis {
   source: 'laps' | 'speed';
+  continuous: boolean;     // no run/walk alternation: every moving segment counts as running, walkSec is 0
   start: number;           // Unix seconds
   distance: number;        // m (session)
   elapsed: number; timer: number; // s
@@ -79,6 +82,38 @@ function twoMeansThreshold(values: number[]): number {
 /** Run/walk speed threshold; standing is left out so stops don't count as the slow cluster. */
 const runWalkThreshold = (speeds: number[]) => twoMeansThreshold(speeds.filter(v => v >= STANDING_SPEED));
 
+type RawSegment = [start: number, duration: number, distance: number];
+const speedOf = (s: RawSegment) => s[2] / s[1];
+
+/** Run/walk speed ratio needed to believe in an alternation: timed laps, and segments guessed from speed. */
+const MIN_RATIO_LAPS = 1.15, MIN_RATIO_SPEED = 1.3;
+
+/** Ratio of the average speeds of the fast and slow segments (1 = no difference); stops are ignored. */
+function speedRatio(segs: RawSegment[]): number {
+  const moving = segs.filter(s => speedOf(s) >= STANDING_SPEED);
+  const thr = twoMeansThreshold(moving.map(speedOf));
+  const avg = (a: RawSegment[]) => a.reduce((s, x) => s + x[2], 0) / a.reduce((s, x) => s + x[1], 0);
+  const fast = moving.filter(s => speedOf(s) > thr), slow = moving.filter(s => speedOf(s) <= thr);
+  return fast.length && slow.length ? avg(fast) / avg(slow) : 1;
+}
+
+/** Laps of the same distance (automatic km laps); the last one may be shorter. */
+function equalDistances(laps: RawSegment[]): boolean {
+  const d = laps.slice(0, -1).map(l => l[2]), m = median(d);
+  return m > 0 && d.every(x => Math.abs(x - m) <= 0.03 * m);
+}
+
+/** Join neighbouring moving segments (stops stay separate). */
+function joinMoving(segs: RawSegment[]): RawSegment[] {
+  const out: RawSegment[] = [];
+  for (const s of segs) {
+    const last = out[out.length - 1];
+    if (last && speedOf(last) >= STANDING_SPEED && speedOf(s) >= STANDING_SPEED) { last[1] = s[0] + s[1] - last[0]; last[2] += s[2]; }
+    else out.push([...s]);
+  }
+  return out;
+}
+
 interface Rec { t: number; hr?: number; dist?: number; speed?: number }
 
 function readRecords(file: FitFile): Rec[] {
@@ -110,14 +145,14 @@ function phase(segs: Segment[]): PhaseStats {
 }
 
 /** Raw segments from laps: [start, duration, distance]. */
-function lapSegments(file: FitFile): [number, number, number][] {
+function lapSegments(file: FitFile): RawSegment[] {
   return dataMessages(file.msgs, MSG.LAP)
-    .map(m => [m.vals[2], (m.vals[7] ?? 0) / 1000, m.vals[9] !== undefined && m.vals[9] !== INVALID_U32 ? m.vals[9] / 100 : 0] as [number, number, number])
+    .map(m => [m.vals[2], (m.vals[7] ?? 0) / 1000, m.vals[9] !== undefined && m.vals[9] !== INVALID_U32 ? m.vals[9] / 100 : 0] as RawSegment)
     .filter(([s, d]) => s !== undefined && d > 0);
 }
 
 /** Fallback: segments from smoothed speed. */
-function speedSegments(recs: Rec[]): [number, number, number][] {
+function speedSegments(recs: Rec[]): RawSegment[] {
   const sp = recs.filter(r => r.speed !== undefined);
   if (sp.length < 30) return [];
   const smooth = sp.map((r, i) => {
@@ -144,7 +179,7 @@ function speedSegments(recs: Rec[]): [number, number, number][] {
   };
   return merged.map((m, i) => {
     const end = merged[i + 1]?.start ?? m.end;
-    return [m.start, end - m.start, distAt(end) - distAt(m.start)] as [number, number, number];
+    return [m.start, end - m.start, distAt(end) - distAt(m.start)] as RawSegment;
   }).filter(([, d]) => d > 0);
 }
 
@@ -166,12 +201,29 @@ export function analyzeRun(file: FitFile): RunAnalysis {
     source = 'speed';
     warnings.push('A fájlban nincsenek szakaszonkénti körök; a futás és a séta a sebességből becsült.');
   }
-  raw = raw.filter(([, d, m]) => d >= 5 && m >= 0); // ignore 1-second leftover laps
-  const speed = (s: [number, number, number]) => s[2] / s[1];
+  const usable = (segs: RawSegment[]) => segs.filter(([, d, m]) => d >= 5 && m >= 0); // ignore 1-second leftover laps
+  raw = usable(raw);
+  let continuous = false;
+  if (source === 'speed') {
+    continuous = speedRatio(raw) < MIN_RATIO_SPEED;
+    if (continuous) raw = joinMoving(raw);
+  } else if (speedRatio(raw) < (equalDistances(raw) ? MIN_RATIO_SPEED : MIN_RATIO_LAPS)) {
+    // the laps don't follow a run/walk pattern; it may still be there in the speed
+    const bySpeed = usable(speedSegments(recs));
+    const thrS = runWalkThreshold(bySpeed.map(speedOf));
+    const walks = bySpeed.filter(s => speedOf(s) >= STANDING_SPEED && speedOf(s) <= thrS).length;
+    if (walks >= 2 && speedRatio(bySpeed) >= MIN_RATIO_SPEED) {
+      raw = bySpeed;
+      source = 'speed';
+      warnings.push('A körök nem futó- és sétaszakaszok (pl. kilométerenkénti körök); a futás és a séta a sebességből becsült.');
+    } else continuous = true;
+  }
+  if (continuous) warnings.push('Nem látszik futás–séta váltakozás, ezért folyamatos futásként értékeltem.');
+  const speed = speedOf;
   const moving = raw.filter(s => speed(s) >= STANDING_SPEED);
-  if (moving.length < 2) throw new Error('Nem található futó- és sétaszakasz a fájlban.');
+  if (moving.length < (continuous ? 1 : 2)) throw new Error('Nem található futó- és sétaszakasz a fájlban.');
 
-  const thr = runWalkThreshold(raw.map(speed));
+  const thr = continuous ? 0 : runWalkThreshold(raw.map(speed)); // 0: everything that moves is running
 
   // dominant durations (rounded to whole seconds)
   const counts = new Map<number, number>();
@@ -187,7 +239,7 @@ export function analyzeRun(file: FitFile): RunAnalysis {
     return n >= 2 ? best : NaN;
   };
   const runSec = mode(runDurs), walkSec = mode(walkDurs);
-  const useDurations = source === 'laps' && Number.isFinite(runSec) && Number.isFinite(walkSec);
+  const useDurations = !continuous && source === 'laps' && Number.isFinite(runSec) && Number.isFinite(walkSec);
 
   const segments: Segment[] = raw.map(([s, d, m], i) => {
     let kind: Kind = speed([s, d, m]) > thr ? 'run' : 'walk';
@@ -215,12 +267,12 @@ export function analyzeRun(file: FitFile): RunAnalysis {
   if (extras.length) warnings.push(`${extras.length} szakasz eltér a szokásos hossztól (pl. bemelegítés, folyamatos rész, megállás vagy maradék); ezek nem számítanak bele a futó- és sétatempóba.`);
 
   return {
-    source, start: start + FIT_EPOCH, distance, elapsed, timer,
+    source, continuous, start: start + FIT_EPOCH, distance, elapsed, timer,
     avgPace: distance > 0 ? (timer / distance) * 1000 : Infinity,
     hrAvg: hrAll.length ? hrAll.reduce((s, x) => s + x, 0) / hrAll.length : null,
     hrMax: hrAll.length ? Math.max(...hrAll) : null,
     runSec: useDurations ? runSec : Math.round(median(std.filter(s => s.kind === 'run').map(s => s.duration))),
-    walkSec: useDurations ? walkSec : Math.round(median(std.filter(s => s.kind === 'walk').map(s => s.duration))),
+    walkSec: continuous ? 0 : useDurations ? walkSec : Math.round(median(std.filter(s => s.kind === 'walk').map(s => s.duration))),
     run, walk, extras, cycles, segments,
     walkHrDrop: drops.length ? { avg: drops.reduce((s, x) => s + x, 0) / drops.length, min: Math.min(...drops), max: Math.max(...drops), n: drops.length } : null,
     hrSeries: recs.filter(r => r.hr !== undefined).map(r => [r.t - start, r.hr!] as [number, number]),

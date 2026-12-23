@@ -173,14 +173,17 @@ export function requiredRunPace(p: Omit<Plan, 'runPace'>, target: number): numbe
 /**
  * Run seconds per run segment needed for `target`, with both paces and the walk length fixed.
  * Exact model (bisection on finish), so lead-in and skipping are taken into account.
- * Returns 'continuous' if even near-continuous running is just enough, null if not reachable.
+ * Returns 0 if walking the whole distance is enough, 1 if even the shortest run segments are
+ * (with a lead-in or skipped walks there is a lot of running anyway),
+ * 'continuous' if even near-continuous running is just enough, null if not reachable.
  */
 export function requiredRunSeconds(p: Omit<Plan, 'runSec'>, target: number): number | 'continuous' | null {
   const t = (rs: number) => finish({ ...p, runSec: rs } as Plan).time;
   if (finish({ ...p, runSec: 60, walkSec: 0 } as Plan).time > target + 0.5) return null;
   let lo = 1, hi = 3600;
   if (t(hi) > target) return 'continuous';
-  if (t(lo) <= target) return 0;
+  if (kmDist(target, p.walkPace) >= p.distance) return 0;
+  if (t(lo) <= target) return lo;
   for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (t(mid) > target) lo = mid; else hi = mid; }
   return hi;
 }

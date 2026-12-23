@@ -40,6 +40,7 @@ function readPlan(): Plan | null {
   const distKm = readNumber('dist', s => { const v = parseFloat(s.replace(',', '.')); return Number.isFinite(v) ? v : null; });
   const runSec = readNumber('run-sec', parseSegment), walkSec = readNumber('walk-sec', parseSegment);
   const runPace = readNumber('run-pace', parsePace, mode() !== 'pace'), walkPace = readNumber('walk-pace', parsePace, walkSec !== 0);
+  if (runPace === null && mode() !== 'pace') return null;
   if (distKm === null || runSec === null || walkSec === null || walkPace === null && walkSec !== 0) return null;
   const plan: Plan = { distance: distKm * 1000, runSec, walkSec, runPace: runPace ?? 360, walkPace: walkPace ?? 600 };
   if (inp('lead-on').checked) {
@@ -61,7 +62,7 @@ function kpi(label: string, value: string, cls = '') {
   return `<div class="kpi ${cls}"><div class="v">${value}</div><div class="l">${label}</div></div>`;
 }
 
-function showErr(el: HTMLElement, msg: string) { el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+function showErr(el: HTMLElement, msg: string) { el.textContent = msg; el.style.display = msg ? 'block' : 'none'; if (el.id === 'err') $('calc').classList.toggle('stale', !!msg); }
 
 let lastPlan: Plan | null = null;
 
@@ -82,11 +83,11 @@ function compute() {
   const target = parseTotal(inp('target').value, p.distance);
   if (m !== 'finish') inp('target').classList.toggle('bad', !target);
 
+  const invalid = validatePlan(p);
+  if (invalid) { showErr(err, invalid); return; }
   let plan = { ...p };
   let big = '', lbl = '';
   if (m === 'finish') {
-    const v = validatePlan(plan);
-    if (v) { showErr(err, v); return; }
     const f = finish(plan);
     big = fmtDur(f.time); lbl = `várható célidő · ${km(plan.distance)} km`;
   } else if (!target) {
@@ -106,12 +107,12 @@ function compute() {
     const rs = requiredRunSeconds({ ...p }, target);
     if (rs === null) { showErr(err, 'Ezzel a futótempóval folyamatos futással sem érhető el ez a célidő.'); return; }
     if (rs === 'continuous') { plan.walkSec = 0; big = 'folyamatos'; lbl = 'a célidőhöz végig futni kell ezzel a tempóval'; }
-    else if (rs < 1) { big = 'séta is elég'; lbl = 'a célidő sétatempóval is teljesíthető'; plan.runSec = 1; }
+    else if (rs < 1) { big = 'séta is elég'; lbl = 'a célidő sétatempóval is teljesíthető'; plan = { ...plan, runSec: 1, leadIn: undefined, leadInPace: undefined, skipEvery: undefined }; }
     else {
       const practical = Math.ceil(rs / 15) * 15; // round up to 15 s so the target is kept
       plan.runSec = practical;
-      big = `${fmtSeg(rs)} : ${fmtSeg(p.walkSec)}`;
-      lbl = `szükséges futás : séta · gyakorlatban ${fmtSeg(practical)} : ${fmtSeg(p.walkSec)} (az alábbi számok erre vonatkoznak)`;
+      big = `${fmtSeg(rs <= 1 ? practical : rs)} : ${fmtSeg(p.walkSec)}`;
+      lbl = rs <= 1 ? 'a célidőhöz ilyen rövid futószakasz is elég, mert az átfutott séták is futással telnek' : `szükséges futás : séta · gyakorlatban ${fmtSeg(practical)} : ${fmtSeg(p.walkSec)} (az alábbi számok erre vonatkoznak)`;
     }
   }
   const v = validatePlan(plan);
@@ -309,8 +310,8 @@ function renderRun(name: string, a: RunAnalysis) {
     kpi('átlagtempó', fmtPace(a.avgPace) + '/km'),
     kpi('átlag / max pulzus', a.hrAvg ? `${Math.round(a.hrAvg)} / ${a.hrMax}` : '–'),
     kpi(`futás · ${a.run.count} szakasz · ${metres(a.run.distance)}`, fmtPace(a.run.pace) + '/km', 'r'),
-    kpi(`séta · ${a.walk.count} szakasz · ${metres(a.walk.distance)}`, fmtPace(a.walk.pace) + '/km', 'w'),
-    kpi('futás : séta', `${fmtSeg(a.runSec)} : ${fmtSeg(a.walkSec)}`),
+    kpi(`séta · ${a.walk.count} szakasz · ${metres(a.walk.distance)}`, a.continuous ? '–' : fmtPace(a.walk.pace) + '/km', 'w'),
+    kpi('futás : séta', a.continuous ? 'folyamatos' : `${fmtSeg(a.runSec)} : ${fmtSeg(a.walkSec)}`),
     kpi('pulzusesés séta alatt (átlag)', a.walkHrDrop ? `${Math.round(a.walkHrDrop.avg)} bpm` : '–'),
   ].join('');
   card.append(k);
@@ -325,7 +326,7 @@ function renderRun(name: string, a: RunAnalysis) {
 
   const notes = el('ul', 'notes');
   const add = (t: string) => notes.append(el('li', '', t));
-  add(`${a.cycles} teljes ciklus. Futás átlagpulzusa ${a.run.hrAvg ? Math.round(a.run.hrAvg) : '–'}, sétáé ${a.walk.hrAvg ? Math.round(a.walk.hrAvg) : '–'} bpm (a pulzus késve követi a terhelést, ezért a séta átlaga is magas lehet).`);
+  if (!a.continuous) add(`${a.cycles} teljes ciklus. Futás átlagpulzusa ${a.run.hrAvg ? Math.round(a.run.hrAvg) : '–'}, sétáé ${a.walk.hrAvg ? Math.round(a.walk.hrAvg) : '–'} bpm (a pulzus késve követi a terhelést, ezért a séta átlaga is magas lehet).`);
   if (a.walkHrDrop) add(`A séták alatt a pulzus átlagosan ${Math.round(a.walkHrDrop.avg)} bpm-et esett (${a.walkHrDrop.min}–${a.walkHrDrop.max} bpm, ${a.walkHrDrop.n} séta).`);
   for (const e of a.extras) add(`Eltérő szakasz: ${fmtDur(e.start - (a.start - 631065600))} után ${fmtDur(e.duration)}, ${metres(e.distance)}, ${Number.isFinite(e.pace) ? fmtPace(e.pace) + '/km' : '–'} (${e.standing ? 'megállás' : e.kind === 'run' ? 'futás' : 'séta'}). Nem számít bele a tempókba.`);
   for (const w of a.warnings) add(w);
@@ -335,8 +336,8 @@ function renderRun(name: string, a: RunAnalysis) {
   const use = el('button', 'btn', 'Átvétel a kalkulátorba');
   use.type = 'button';
   use.addEventListener('click', () => {
-    inp('run-sec').value = fmtSeg(a.runSec); inp('walk-sec').value = fmtSeg(a.walkSec);
-    inp('run-pace').value = fmtPace(a.run.pace); inp('walk-pace').value = fmtPace(a.walk.pace);
+    inp('walk-sec').value = fmtSeg(a.walkSec); inp('run-pace').value = fmtPace(a.run.pace);
+    if (!a.continuous) { inp('run-sec').value = fmtSeg(a.runSec); inp('walk-pace').value = fmtPace(a.walk.pace); }
     showTab('calc'); compute();
     $('calc').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
