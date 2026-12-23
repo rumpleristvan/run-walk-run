@@ -75,7 +75,7 @@ Az eredmény (`Finish`): célidő, átlagtempó, futással és sétával töltö
 
 „Milyen tempó kell a 2:15-höz?” – erre nincs egyszerű képlet, ha felvezetés és kihagyás is van. Ezért **felezéses kereséssel** (bisection) dolgozunk: tippelünk egy tempót, kiszámoljuk a `finish()`-sel a célidőt, és ha túl lassú, a gyorsabb felét vizsgáljuk tovább, ha túl gyors, a lassabbat. 50–60 lépés után másodpercre pontos. Mivel a `finish()` számolja ki, a kijelzett célidő mindig pontosan egyezik a beírt céllal (ez a CLAUDE.md egyik szabálya is).
 
-A `requiredRunSeconds()` ugyanígy a futószakasz hosszát keresi (fix tempók és sétahossz mellett).
+A `requiredRunSeconds()` ugyanígy a futószakasz hosszát keresi (fix tempók és sétahossz mellett). 0-t ad, ha végig sétálva is megvan a célidő, 1-et, ha a legrövidebb futószakasz is elég (az átfutott séták miatt).
 
 ### Táblázatok és kiegészítők
 
@@ -96,6 +96,7 @@ Bemenet: egy Apple Watch-os futás FIT fájlja (Strava → Export Original). A f
 2. **Szakaszok**:
    - Elsődlegesen a **körökből** (`lapSegments()`): az Apple Watch egyéni edzése minden futó- és sétaszakaszt külön körként ír.
    - Ha a fájlban nincs kör, a **sebességből** (`speedSegments()`): a sebességet 7 mp-es ablakkal simítja, a gyors és lassú részek határát két csoportra bontással (`twoMeansThreshold()`) keresi meg, és a 15 mp-nél rövidebb kilengéseket összevonja. Ilyenkor figyelmeztet, hogy a szakaszok becsültek.
+   - Ha a gyors és a lassú szakaszok sebessége alig tér el (`speedRatio()`), vagy a körök egyforma távúak (`equalDistances()`, kilométerenkénti körök), a sebességből keresi a váltakozást; ha ott sincs, **folyamatos futás** (`continuous`).
 3. **Melyik a futás, melyik a séta?**
    - Sebesség szerint: a `twoMeansThreshold()` a szakaszok sebességét két csoportra bontja (gyors és lassú), és a kettő közé teszi a határt. A 0,5 m/s alatti szakasz **megállás**: ebből kimarad, és mindig az eltérő szakaszok közé kerül.
    - Időtartam szerint: a gyors szakaszok leggyakoribb hossza a futás (pl. 120 mp), a lassúaké a séta (60 mp). A ±3 mp-en belül egyező szakaszok a „szabályosak” (`standard`).
@@ -115,7 +116,7 @@ Az eredmény (`RunAnalysis`) minden adatot tartalmaz a kártyához, a grafikonho
 
 ## 6. Tesztek
 
-`npm test` – 39 teszt. A legfontosabbak:
+`npm test` – 47 teszt. A legfontosabbak:
 
 - a pontos modell legfeljebb egy ciklusnyival tér el az átlagolt képlettől, és a futás + séta ideje kiadja a célidőt;
 - a szükséges tempó és arány visszaszámolva pontosan a célidőt adja – felvezetéssel és kihagyással is;

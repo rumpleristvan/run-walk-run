@@ -56,6 +56,13 @@ suite('solvers with advanced options', () => {
     expect(finish({ ...adv, runSec: rs }).time).toBeLessThanOrEqual(8300 + 0.5);
     expect(finish({ ...adv, runSec: rs }).time).toBeGreaterThan(8300 - 5);
   });
+  it('walking is enough only if walking the whole distance is', () => {
+    const skip = { ...p, skipEvery: 2 };
+    expect(finish({ ...p, runSec: 1, walkSec: 0, runPace: p.walkPace }).time).toBeGreaterThan(12300);
+    expect(requiredRunSeconds(skip, 10500)).toBe(1); // 2:55 is not reachable by walking (3:25)
+    expect(requiredRunSeconds(skip, 12400)).toBe(0);
+    expect(requiredRunSeconds(p, 12400)).toBe(0);
+  });
   it('validates options', () => {
     expect(validatePlan({ ...p, leadIn: [3, -1] })).toMatch(/felvezetés/);
     expect(validatePlan({ ...p, skipEvery: 1 })).toMatch(/2\./);

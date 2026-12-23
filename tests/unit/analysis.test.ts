@@ -54,6 +54,40 @@ suite('analyzeRun (stops)', () => {
   });
 });
 
+suite('analyzeRun (continuous running)', () => {
+  const hilly: [number, number][] = [[330, 3.03], [370, 2.7], [345, 2.9], [300, 3.33], [335, 2.98], [330, 3.03], [120, 3]];
+  it.each<[string, [number, number][], boolean]>([
+    ['uneven km laps', hilly, true],
+    ['identical laps', Array.from({ length: 6 }, () => [333, 3] as [number, number]), true],
+    ['no laps, steady', [[2400, 3]], false],
+    ['no laps, uneven', hilly, false],
+  ])('%s are not reported as run/walk', (_, segs, laps) => {
+    const a = analyzeRun(parseFit(makeRun(segs, { laps })));
+    expect(a.continuous).toBe(true);
+    expect([a.walk.count, a.walkSec, a.cycles]).toEqual([0, 0, 0]);
+    expect(Number.isFinite(a.runSec)).toBe(true);
+    expect(Math.abs(a.run.pace - a.avgPace)).toBeLessThan(3);
+    expect(a.warnings.join(' ')).toMatch(/folyamatos futásként/);
+  });
+  it('keeps a stop out of a continuous run', () => {
+    const a = analyzeRun(parseFit(makeRun([[333, 3], [333, 3], [60, 0], [333, 3], [333, 3]])));
+    expect(a.continuous).toBe(true);
+    expect(a.run.pace).toBeCloseTo(1000 / 3, 0);
+    expect(a.extras).toHaveLength(1);
+  });
+  it('still finds run/walk under automatic km laps', () => {
+    const file = parseFit(makeRun(cycles(12, 120, 60, 3.0, 1.6), { lapEvery: 1000 }));
+    const a = analyzeRun(file);
+    expect([a.source, a.continuous]).toEqual(['speed', false]);
+    expect(Math.abs(a.runSec - 120)).toBeLessThanOrEqual(8);
+    expect(Math.abs(a.walkSec - 60)).toBeLessThanOrEqual(8);
+  });
+  it('still accepts a small speed difference between timed laps', () => {
+    const a = analyzeRun(parseFit(makeRun(cycles(8, 60, 60, 2.1, 1.7))));
+    expect([a.source, a.continuous, a.run.count, a.walk.count]).toEqual(['laps', false, 8, 8]);
+  });
+});
+
 suite('analyzeRun (no laps)', () => {
   it('falls back to speed-based segments', () => {
     const a = analyzeRun(parseFit(makeRun(cycles(8, 120, 60, 3.0, 1.6), { laps: false })));

@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on first visit; FIT files are never cached.
 const PREFIX = 'run-walk-run-';
-const CACHE = PREFIX + 'v4';
+const CACHE = PREFIX + 'v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 
 // The first page load happens before this worker takes over, so the built JS/CSS (hashed
